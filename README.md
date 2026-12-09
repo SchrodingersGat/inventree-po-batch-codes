@@ -45,6 +45,18 @@ e.g. SL0110_260917_MDZ_C2PO-00028
 Batch codes are generated:
 
 - When receiving items via the web interface, the generated code is offered in the batch code field
-- When items are received with no batch code, a background task assigns one using the user and date recorded in the stock history
+- When items are received with no batch code, a background task assigns one using the receiving user and the time the items were received
+
+### Receiving Items
+
+When receiving items against a Purchase Order, the generated batch code is suggested in the *Batch Code* field:
+
+![Batch code suggested in the receive form](docs/receive-form.png)
+
+### Received Stock
+
+Received items which were not assigned a batch code are allocated one automatically:
+
+![Batch codes assigned to received stock](docs/received-stock.png)
 
 If the supplier has no supplier code parameter, no custom batch code is generated (the default InvenTree batch code generation applies).
