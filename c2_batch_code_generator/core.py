@@ -1,14 +1,38 @@
-"""Custom batch code generator plugin for C2 robotics"""
+"""Custom batch code generator plugin for C2 robotics.
+
+Batch codes for items received against a PurchaseOrder take the form:
+
+    <SUPPLIER CODE>_<YYMMDD>_<INITIALS>_<PO REFERENCE>
+
+e.g. SL0110_260917_MDZ_C2PO-00028
+
+- SUPPLIER CODE: Value of a (configurable) parameter assigned to the supplier company
+- YYMMDD: Date the items were received
+- INITIALS: First letter of first name + first two letters of surname of the receiving user
+- PO REFERENCE: Reference of the PurchaseOrder
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
 
 from plugin import InvenTreePlugin
-
 from plugin.mixins import EventMixin, SettingsMixin, ValidationMixin
 
 from . import PLUGIN_VERSION
 
+logger = logging.getLogger("inventree")
+
+# Must match the max_length of the StockItem.batch field
+BATCH_CODE_MAX_LENGTH = 100
+
+# Event triggered when items are received against a PurchaseOrder
+PO_ITEMS_RECEIVED_EVENT = "purchaseorderitem.received"
+
 
 class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
-    """C2BatchCodeGenerator - custom InvenTree plugin."""
+    """Generate batch codes for stock received against a PurchaseOrder."""
 
     # Plugin metadata
     TITLE = "C2 Batch Code Generator"
@@ -22,77 +46,242 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
     WEBSITE = "https://github.com/schrodingersgat/c2-batch-generator"
     LICENSE = "MIT"
 
-    # Optionally specify supported InvenTree versions
-    # MIN_VERSION = '0.18.0'
-    # MAX_VERSION = '2.0.0'
-
-    # Plugin settings (from SettingsMixin)
-    # Ref: https://docs.inventree.org/en/latest/plugins/mixins/settings/
     SETTINGS = {
-        # Define your plugin settings here...
-        "CUSTOM_VALUE": {
-            "name": "Custom Value",
-            "description": "A custom value",
-            "validator": int,
-            "default": 42,
-        }
+        "SUPPLIER_CODE_PARAMETER": {
+            "name": "Supplier Code Parameter",
+            "description": "Supplier parameter which provides the supplier code (e.g. SL0110)",
+            "model": "common.parametertemplate",
+        },
+        "GENERATE_ON_RECEIVE": {
+            "name": "Generate On Receive",
+            "description": "Assign a batch code to received items which do not have one",
+            "validator": bool,
+            "default": True,
+        },
     }
 
-    # Respond to InvenTree events (from EventMixin)
-    # Ref: https://docs.inventree.org/en/latest/plugins/mixins/event/
+    # ------------------------------------------------------------------
+    # Batch code construction
+    # ------------------------------------------------------------------
+
+    def get_supplier_code(self, supplier) -> str | None:
+        """Return the supplier code parameter value for the given supplier company."""
+        from common.models import ParameterTemplate
+
+        if supplier is None:
+            return None
+
+        template_id = self.get_setting("SUPPLIER_CODE_PARAMETER")
+
+        if not template_id:
+            logger.warning(
+                "C2BatchCodeGenerator: SUPPLIER_CODE_PARAMETER not configured"
+            )
+            return None
+
+        template = ParameterTemplate.objects.filter(pk=template_id).first()
+
+        if template is None:
+            return None
+
+        parameter = supplier.parameters.filter(template=template).first()
+
+        if parameter is None:
+            return None
+
+        code = str(parameter.data or "").strip()
+
+        return code or None
+
+    @staticmethod
+    def get_user_initials(user) -> str | None:
+        """Return the initials for the given user.
+
+        - Character 1 = first letter of first name
+        - Characters 2 & 3 = first two letters of surname
+
+        Non-letter characters (e.g. hyphens, apostrophes, spaces) are ignored.
+        Falls back to the username if the user has no first / last name.
+        """
+        if user is None:
+            return None
+
+        first = "".join(c for c in (user.first_name or "") if c.isalpha())
+        last = "".join(c for c in (user.last_name or "") if c.isalpha())
+
+        if first and last:
+            initials = first[:1] + last[:2]
+        else:
+            initials = "".join(c for c in (user.username or "") if c.isalnum())[:3]
+
+        return initials.upper() or None
+
+    def construct_batch_code(
+        self, purchase_order, user, date: datetime | None = None
+    ) -> str | None:
+        """Construct a batch code for the given PurchaseOrder and receiving user.
+
+        Returns None if any component of the batch code cannot be determined.
+        """
+        from InvenTree.helpers import current_time, to_local_time
+
+        if purchase_order is None:
+            return None
+
+        supplier_code = self.get_supplier_code(purchase_order.supplier)
+
+        if not supplier_code:
+            logger.info(
+                "C2BatchCodeGenerator: No supplier code for supplier '%s'",
+                purchase_order.supplier,
+            )
+            return None
+
+        initials = self.get_user_initials(user)
+
+        if not initials:
+            return None
+
+        # Audit timestamps are stored in UTC - convert to server time
+        date = to_local_time(date) if date else current_time()
+
+        batch = "_".join([
+            supplier_code,
+            date.strftime("%y%m%d"),
+            initials,
+            str(purchase_order.reference),
+        ])
+
+        return batch[:BATCH_CODE_MAX_LENGTH]
+
+    # ------------------------------------------------------------------
+    # ValidationMixin - batch code generation (used by the web forms)
+    # ------------------------------------------------------------------
+
+    def generate_batch_code(self, **kwargs) -> str | None:
+        """Generate a batch code for items being received against a PurchaseOrder.
+
+        Returns None (allowing the default batch code generation to proceed)
+        if there is no PurchaseOrder context.
+        """
+        purchase_order = kwargs.get("purchase_order")
+
+        # Fallback: derive the PurchaseOrder from a provided StockItem
+        if purchase_order is None and (item := kwargs.get("item")) is not None:
+            purchase_order = getattr(item, "purchase_order", None)
+
+        if purchase_order is None:
+            return None
+
+        return self.construct_batch_code(
+            purchase_order, self.get_current_user(), kwargs.get("date")
+        )
+
+    # ------------------------------------------------------------------
+    # EventMixin - assign batch codes to received items
+    # ------------------------------------------------------------------
+
     def wants_process_event(self, event: str) -> bool:
-        """Return True if the plugin wants to process the given event."""
-        # Example: only process the 'create part' event
-        return event == "part_part.created"
+        """Only process the 'items received' event for PurchaseOrders."""
+        return event == PO_ITEMS_RECEIVED_EVENT and bool(
+            self.get_setting("GENERATE_ON_RECEIVE")
+        )
 
     def process_event(self, event: str, *args, **kwargs) -> None:
-        """Process the provided event."""
-        print("Processing custom event:", event)
-        print("Arguments:", args)
-        print("Keyword arguments:", kwargs)
+        """Assign a batch code to any received items which do not have one."""
+        from order.models import PurchaseOrder
+        from stock.models import StockItem
 
-    # Custom data validation (from ValidationMixin)
-    # Ref: https://docs.inventree.org/en/latest/plugins/mixins/validation/
-    def validate_model_deletion(self, instance, **kwargs):
-        """Run custom validation when a model instance is being deleted."""
-        ...
+        order_id = kwargs.get("order_id")
+        item_ids = kwargs.get("item_ids") or []
 
-    def validate_model_instance(self, instance, deltas=None, **kwargs):
-        """Run custom validation on a database model instance."""
-        ...
+        if not order_id or not item_ids:
+            return
 
-    def validate_part_name(self, name, part, **kwargs):
-        """Perform validation on a proposed Part name."""
-        ...
+        purchase_order = (
+            PurchaseOrder.objects.filter(pk=order_id).select_related("supplier").first()
+        )
 
-    def validate_part_ipn(self, ipn, part, **kwargs):
-        """Perform validation on a proposed Part IPN."""
-        ...
+        if purchase_order is None:
+            return
 
-    def validate_part_parameter(self, parameter, data, **kwargs):
-        """Perform validation on a proposed Part parameter."""
-        ...
+        items = StockItem.objects.filter(
+            pk__in=item_ids, purchase_order=purchase_order
+        ).filter(batch__in=["", None])
 
-    def validate_batch_code(self, batch_code, stock_item, **kwargs):
-        """Perform validation on a proposed StockItem batch code."""
-        ...
+        # The receiving user and timestamp are provided by the event (newer InvenTree versions)
+        event_user = self.get_event_user(kwargs.get("user_id"))
+        event_date = self.get_event_timestamp(kwargs.get("timestamp"))
 
-    def generate_batch_code(self, **kwargs):
-        """Generate a new StockItem batch code."""
-        ...
+        for item in items:
+            user, date = event_user, event_date
 
-    def validate_serial_number(self, serial, part, stock_item, **kwargs):
-        """Perform validation on a proposed StockItem serial number."""
-        ...
+            if user is None or date is None:
+                # Fall back to the stock tracking (audit log) history
+                audit_user, audit_date = self.get_receipt_info(item)
+                user = user or audit_user
+                date = date or audit_date
 
-    def convert_serial_to_int(self, serial, **kwargs) -> int:
-        """Convert a serial number to an integer value."""
-        ...
+            if user is None:
+                logger.warning(
+                    "C2BatchCodeGenerator: Could not determine receiving user for StockItem %s",
+                    item.pk,
+                )
+                continue
 
-    def get_latest_serial_number(self, part, **kwargs):
-        """Return the latest serial number for a given part."""
-        ...
+            batch = self.construct_batch_code(purchase_order, user, date)
 
-    def increment_serial_number(self, serial, part=None, **kwargs):
-        """Increment a serial number."""
-        ...
+            if not batch:
+                continue
+
+            item.batch = batch
+            item.save()
+
+    @staticmethod
+    def get_event_user(user_id):
+        """Return the User matching the 'user_id' provided by the event (if any)."""
+        from django.contrib.auth import get_user_model
+
+        if not user_id:
+            return None
+
+        return get_user_model().objects.filter(pk=user_id).first()
+
+    @staticmethod
+    def get_event_timestamp(timestamp) -> datetime | None:
+        """Decode the (ISO-8601, UTC) 'timestamp' provided by the event (if any)."""
+        from django.utils.dateparse import parse_datetime
+
+        if not timestamp:
+            return None
+
+        try:
+            return parse_datetime(str(timestamp))
+        except ValueError:
+            logger.warning(
+                "C2BatchCodeGenerator: Invalid event timestamp '%s'", timestamp
+            )
+            return None
+
+    @staticmethod
+    def get_receipt_info(item):
+        """Return the (user, timestamp) of the 'received against PurchaseOrder' entry for a StockItem.
+
+        Events are processed by the background worker (no request context),
+        so the receiving user is taken from the stock tracking history.
+        """
+        from audit.models import AuditLogEntry
+        from stock.status_codes import StockHistoryCode
+
+        entry = (
+            AuditLogEntry.objects.get_for_object(item)
+            .filter(event_type=StockHistoryCode.RECEIVED_AGAINST_PURCHASE_ORDER.value)
+            .select_related("actor")
+            .order_by("-timestamp")
+            .first()
+        )
+
+        if entry is None:
+            return None, None
+
+        return entry.actor, entry.timestamp
