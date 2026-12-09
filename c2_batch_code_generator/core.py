@@ -46,6 +46,9 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
     WEBSITE = "https://github.com/schrodingersgat/c2-batch-generator"
     LICENSE = "MIT"
 
+    # Supported InvenTree versions
+    MIN_VERSION = "1.8.0"
+
     SETTINGS = {
         "SUPPLIER_CODE_PARAMETER": {
             "name": "Supplier Code Parameter",
