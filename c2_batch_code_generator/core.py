@@ -47,7 +47,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
     LICENSE = "MIT"
 
     # Supported InvenTree versions
-    MIN_VERSION = "1.8.0"
+    MIN_VERSION = "1.7.0"
 
     SETTINGS = {
         "SUPPLIER_CODE_PARAMETER": {
