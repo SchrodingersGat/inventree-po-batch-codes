@@ -3,8 +3,7 @@
 	"files": {
 		"includes": [
 			"**",
-			"frontend/src/**",
-			"!frontend/src/locales/**"
+			"frontend/src/**"
 		]
 	},
 	"javascript": {
