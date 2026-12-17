@@ -1,20 +1,42 @@
 # POBatchCodes
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI Checks](https://github.com/SchrodingersGat/inventree-po-batch-codes/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/SchrodingersGat/inventree-po-batch-codes/actions/workflows/ci.yaml)
+
 Generate batch codes for stock received against Purchase Orders
 
 ## Installation
 
+This plugin is not published to PyPI - it is installed directly from GitHub.
+
 ### InvenTree Plugin Manager
 
-... todo ...
+From the *Plugins* page in the InvenTree admin center, select *Install Plugin* and enter:
 
-### Command Line 
+| Field | Value |
+| --- | --- |
+| Package Name | `inventree-po-batch-codes` |
+| Source URL | `git+https://github.com/SchrodingersGat/inventree-po-batch-codes.git` |
+
+The `git+` prefix is required: a plain `https://` URL is treated as a package index rather than a git repository.
+
+### Command Line
 
 To install manually via the command line, run the following command:
 
 ```bash
-pip install inventree-po-batch-codes
+pip install git+https://github.com/SchrodingersGat/inventree-po-batch-codes.git
 ```
+
+### Plugins File
+
+To install the plugin automatically (e.g. for docker installations), add the following line to your `plugins.txt` file:
+
+```
+inventree-po-batch-codes @ git+https://github.com/SchrodingersGat/inventree-po-batch-codes.git
+```
+
+To install a specific version, append a tag or commit to the URL, e.g. `...inventree-po-batch-codes.git@v0.1.0`.
 
 ## Configuration
 
