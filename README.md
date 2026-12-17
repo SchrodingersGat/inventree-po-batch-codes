@@ -1,6 +1,6 @@
-# C2BatchCodeGenerator
+# POBatchCodes
 
-Custom batch code generator plugin for C2 robotics
+Generate batch codes for stock received against Purchase Orders
 
 ## Installation
 
@@ -13,13 +13,13 @@ Custom batch code generator plugin for C2 robotics
 To install manually via the command line, run the following command:
 
 ```bash
-pip install inventree-c2-batch-code-generator
+pip install inventree-po-batch-codes
 ```
 
 ## Configuration
 
-1. Create a *Parameter Template* (e.g. `SLXXXX IDENTIFIER`) which applies to companies
-2. Assign the parameter to each supplier, with the supplier code as the value (e.g. `SL0110`)
+1. Create a *Parameter Template* (e.g. `Supplier Code`) which applies to companies
+2. Assign the parameter to each supplier, with the supplier code as the value (e.g. `SUP-004`)
 3. In the plugin settings, select this template as the **Supplier Code Parameter**
 4. Ensure *Enable event integration* is enabled in the global plugin settings (required for **Generate On Receive**)
 
@@ -34,7 +34,7 @@ Batch codes for stock received against a Purchase Order are constructed as:
 
 ```
 <SUPPLIER CODE>_<YYMMDD>_<INITIALS>_<PO REFERENCE>
-e.g. SL0110_260917_MDZ_C2PO-00028
+e.g. SUP-004_260917_ABC_PO-0012
 ```
 
 - **Supplier code** - value of the supplier code parameter for the PO supplier

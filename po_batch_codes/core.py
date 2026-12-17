@@ -1,10 +1,10 @@
-"""Custom batch code generator plugin for C2 robotics.
+"""Generate batch codes for stock received against Purchase Orders.
 
 Batch codes for items received against a PurchaseOrder take the form:
 
     <SUPPLIER CODE>_<YYMMDD>_<INITIALS>_<PO REFERENCE>
 
-e.g. SL0110_260917_MDZ_C2PO-00028
+e.g. SUP-004_260917_ABC_PO-0012
 
 - SUPPLIER CODE: Value of a (configurable) parameter assigned to the supplier company
 - YYMMDD: Date the items were received
@@ -31,19 +31,19 @@ BATCH_CODE_MAX_LENGTH = 100
 PO_ITEMS_RECEIVED_EVENT = "purchaseorderitem.received"
 
 
-class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
+class POBatchCodes(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
     """Generate batch codes for stock received against a PurchaseOrder."""
 
     # Plugin metadata
-    TITLE = "C2 Batch Code Generator"
-    NAME = "C2BatchCodeGenerator"
-    SLUG = "c2-batch-code-generator"
-    DESCRIPTION = "Custom batch code generator plugin for C2 robotics"
+    TITLE = "PO Batch Codes"
+    NAME = "POBatchCodes"
+    SLUG = "po-batch-codes"
+    DESCRIPTION = "Generate batch codes for stock received against Purchase Orders"
     VERSION = PLUGIN_VERSION
 
     # Additional project information
     AUTHOR = "Oliver Walters"
-    WEBSITE = "https://github.com/schrodingersgat/c2-batch-generator"
+    WEBSITE = "https://github.com/schrodingersgat/inventree-po-batch-codes"
     LICENSE = "MIT"
 
     # Supported InvenTree versions
@@ -52,7 +52,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
     SETTINGS = {
         "SUPPLIER_CODE_PARAMETER": {
             "name": "Supplier Code Parameter",
-            "description": "Supplier parameter which provides the supplier code (e.g. SL0110)",
+            "description": "Supplier parameter which provides the supplier code (e.g. SUP-004)",
             "model": "common.parametertemplate",
         },
         "GENERATE_ON_RECEIVE": {
@@ -77,9 +77,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
         template_id = self.get_setting("SUPPLIER_CODE_PARAMETER")
 
         if not template_id:
-            logger.warning(
-                "C2BatchCodeGenerator: SUPPLIER_CODE_PARAMETER not configured"
-            )
+            logger.warning("POBatchCodes: SUPPLIER_CODE_PARAMETER not configured")
             return None
 
         template = ParameterTemplate.objects.filter(pk=template_id).first()
@@ -135,7 +133,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
 
         if not supplier_code:
             logger.info(
-                "C2BatchCodeGenerator: No supplier code for supplier '%s'",
+                "POBatchCodes: No supplier code for supplier '%s'",
                 purchase_order.supplier,
             )
             return None
@@ -243,7 +241,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
 
             if user is None:
                 logger.warning(
-                    "C2BatchCodeGenerator: Could not determine receiving user for StockItem %s",
+                    "POBatchCodes: Could not determine receiving user for StockItem %s",
                     item.pk,
                 )
                 continue
@@ -277,9 +275,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
         try:
             return parse_datetime(str(timestamp))
         except ValueError:
-            logger.warning(
-                "C2BatchCodeGenerator: Invalid event timestamp '%s'", timestamp
-            )
+            logger.warning("POBatchCodes: Invalid event timestamp '%s'", timestamp)
             return None
 
     @staticmethod
