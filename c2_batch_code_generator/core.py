@@ -161,6 +161,22 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
     # ValidationMixin - batch code generation (used by the web forms)
     # ------------------------------------------------------------------
 
+    def get_request_user(self):
+        """Return the authenticated user for the current request (if any).
+
+        - InvenTree >= 1.8: ValidationMixin.get_current_user()
+        - InvenTree 1.7: audit.context.get_request_actor()
+        """
+        if hasattr(self, "get_current_user"):
+            return self.get_current_user()
+
+        try:
+            from audit.context import get_request_actor
+        except ImportError:
+            return None
+
+        return get_request_actor()
+
     def generate_batch_code(self, **kwargs) -> str | None:
         """Generate a batch code for items being received against a PurchaseOrder.
 
@@ -177,7 +193,7 @@ class C2BatchCodeGenerator(EventMixin, SettingsMixin, ValidationMixin, InvenTree
             return None
 
         return self.construct_batch_code(
-            purchase_order, self.get_current_user(), kwargs.get("date")
+            purchase_order, self.get_request_user(), kwargs.get("date")
         )
 
     # ------------------------------------------------------------------
