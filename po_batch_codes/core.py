@@ -178,16 +178,15 @@ class POBatchCodes(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
     def generate_batch_code(self, **kwargs) -> str | None:
         """Generate a batch code for items being received against a PurchaseOrder.
 
-        Returns None (allowing the default batch code generation to proceed)
-        if there is no PurchaseOrder context.
+        Only generates a batch code if a PurchaseOrder is explicitly provided.
+        Otherwise returns None, so that other plugins (or the default
+        batch code template) can provide a batch code instead.
         """
+        from order.models import PurchaseOrder
+
         purchase_order = kwargs.get("purchase_order")
 
-        # Fallback: derive the PurchaseOrder from a provided StockItem
-        if purchase_order is None and (item := kwargs.get("item")) is not None:
-            purchase_order = getattr(item, "purchase_order", None)
-
-        if purchase_order is None:
+        if not isinstance(purchase_order, PurchaseOrder):
             return None
 
         return self.construct_batch_code(
