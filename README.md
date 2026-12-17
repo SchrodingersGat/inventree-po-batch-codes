@@ -59,10 +59,17 @@ Batch codes for stock received against a Purchase Order are constructed as:
 e.g. SUP-004_260917_ABC_PO-0012
 ```
 
-- **Supplier code** - value of the supplier code parameter for the PO supplier
+- **Supplier code** - value of the supplier code parameter for the PO supplier (omitted if the supplier has no supplier code)
 - **YYMMDD** - date the items are received (server timezone)
 - **Initials** - first letter of the receiving user's first name, plus the first two letters of their surname (falls back to the first three characters of the username)
 - **PO reference** - reference of the Purchase Order
+
+If the supplier does not have a supplier code, the batch code starts at the date instead:
+
+```
+<YYMMDD>_<INITIALS>_<PO REFERENCE>
+e.g. 260917_ABC_PO-0012
+```
 
 Batch codes are generated:
 
@@ -80,5 +87,3 @@ When receiving items against a Purchase Order, the generated batch code is sugge
 Received items which were not assigned a batch code are allocated one automatically:
 
 ![Batch codes assigned to received stock](docs/received-stock.png)
-
-If the supplier has no supplier code parameter, no custom batch code is generated (the default InvenTree batch code generation applies).

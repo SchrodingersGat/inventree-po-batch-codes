@@ -7,6 +7,7 @@ Batch codes for items received against a PurchaseOrder take the form:
 e.g. SUP-004_260917_ABC_PO-0012
 
 - SUPPLIER CODE: Value of a (configurable) parameter assigned to the supplier company
+  (omitted if the supplier has no supplier code)
 - YYMMDD: Date the items were received
 - INITIALS: First letter of first name + first two letters of surname of the receiving user
 - PO REFERENCE: Reference of the PurchaseOrder
@@ -122,20 +123,13 @@ class POBatchCodes(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
     ) -> str | None:
         """Construct a batch code for the given PurchaseOrder and receiving user.
 
-        Returns None if any component of the batch code cannot be determined.
+        If the supplier has no supplier code, the supplier code prefix is omitted.
+
+        Returns None if the initials of the receiving user cannot be determined.
         """
         from InvenTree.helpers import current_time, to_local_time
 
         if purchase_order is None:
-            return None
-
-        supplier_code = self.get_supplier_code(purchase_order.supplier)
-
-        if not supplier_code:
-            logger.info(
-                "POBatchCodes: No supplier code for supplier '%s'",
-                purchase_order.supplier,
-            )
             return None
 
         initials = self.get_user_initials(user)
@@ -143,15 +137,25 @@ class POBatchCodes(EventMixin, SettingsMixin, ValidationMixin, InvenTreePlugin):
         if not initials:
             return None
 
+        supplier_code = self.get_supplier_code(purchase_order.supplier)
+
+        if not supplier_code:
+            logger.info(
+                "POBatchCodes: No supplier code for supplier '%s' - prefix omitted",
+                purchase_order.supplier,
+            )
+
         # Audit timestamps are stored in UTC - convert to server time
         date = to_local_time(date) if date else current_time()
 
-        batch = "_".join([
+        parts = [
             supplier_code,
             date.strftime("%y%m%d"),
             initials,
             str(purchase_order.reference),
-        ])
+        ]
+
+        batch = "_".join(part for part in parts if part)
 
         return batch[:BATCH_CODE_MAX_LENGTH]
 
